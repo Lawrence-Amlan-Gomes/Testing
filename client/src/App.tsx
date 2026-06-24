@@ -1,43 +1,469 @@
 import React, { useState } from 'react';
 import './App.css';
 
-const App: React.FC = () => {
-  const [greeting, setGreeting] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>('');
+const UTILS_CODE = `export function formatGreeting(name?: string): string {
+  if (!name || name.trim() === '') {
+    return 'Hello! Welcome to the app.';
+  }
+  return \`Hello, \${name.trim()}! Welcome to the app.\`;
+}`;
 
-  const handleGreet = async () => {
+const UTILS_TEST_CODE = `import { formatGreeting } from '../utils';
+
+describe('formatGreeting', () => {
+  it('returns default greeting when no name given', () => {
+    const result = formatGreeting();
+    expect(result).toBe('Hello! Welcome to the app.');
+  });
+
+  it('includes the name in the greeting', () => {
+    const result = formatGreeting('Lawrence');
+    expect(result).toBe('Hello, Lawrence! Welcome to the app.');
+  });
+
+  it('trims whitespace from the name', () => {
+    const result = formatGreeting('  Lawrence  ');
+    expect(result).toBe('Hello, Lawrence! Welcome to the app.');
+  });
+
+  it('returns default greeting for empty string', () => {
+    const result = formatGreeting('');
+    expect(result).toBe('Hello! Welcome to the app.');
+  });
+
+  it('returns default greeting for whitespace only', () => {
+    const result = formatGreeting('   ');
+    expect(result).toBe('Hello! Welcome to the app.');
+  });
+});`;
+
+const GREET_HANDLER_CODE = `import { Request, Response } from 'express';
+import { formatGreeting } from '../utils';
+
+export function greetHandler(req: Request, res: Response): void {
+  const name = req.query.name as string | undefined;
+  res.json({ message: formatGreeting(name) });
+}`;
+
+const INTEGRATION_APP_CODE = `import express from 'express';
+import cors from 'cors';
+import { greetHandler } from './routes/greet';
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+app.get('/api/greet', greetHandler);
+
+export default app;`;
+
+const INTEGRATION_INDEX_CODE = `import dotenv from 'dotenv';
+import app from './app';
+
+dotenv.config();
+
+const PORT = process.env.PORT || 5001;
+
+app.listen(PORT, () => {
+  console.log(\`Server running on port \${PORT}\`);
+});`;
+
+const INTEGRATION_TEST_CODE = `import request from 'supertest';
+import app from '../app';
+
+describe('GET /api/greet', () => {
+  it('returns default greeting when no name param', async () => {
+    const res = await request(app).get('/api/greet');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ message: 'Hello! Welcome to the app.' });
+  });
+
+  it('returns named greeting when name param provided', async () => {
+    const res = await request(app).get('/api/greet?name=Lawrence');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ message: 'Hello, Lawrence! Welcome to the app.' });
+  });
+
+  it('returns default greeting when name param is empty string', async () => {
+    const res = await request(app).get('/api/greet?name=');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ message: 'Hello! Welcome to the app.' });
+  });
+
+  it('trims whitespace from name param', async () => {
+    const res = await request(app).get('/api/greet?name=%20Lawrence%20');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ message: 'Hello, Lawrence! Welcome to the app.' });
+  });
+
+  it('returns JSON content-type', async () => {
+    const res = await request(app).get('/api/greet');
+    expect(res.headers['content-type']).toMatch(/application\\/json/);
+  });
+});`;
+
+const GREET_TEST_CODE = `import { Request, Response } from 'express';
+import { greetHandler } from '../routes/greet';
+
+const mockRes = (): Response => {
+  const res = {} as Response;
+  res.json = jest.fn().mockReturnValue(res);
+  return res;
+};
+
+describe('greetHandler', () => {
+  it('returns default greeting when no name param', () => {
+    const req = { query: {} } as Request;
+    const res = mockRes();
+    greetHandler(req, res);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'Hello! Welcome to the app.'
+    });
+  });
+
+  it('returns named greeting when name param provided', () => {
+    const req = { query: { name: 'Lawrence' } } as unknown as Request;
+    const res = mockRes();
+    greetHandler(req, res);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'Hello, Lawrence! Welcome to the app.'
+    });
+  });
+
+  it('returns default greeting when name is empty string', () => {
+    const req = { query: { name: '' } } as unknown as Request;
+    const res = mockRes();
+    greetHandler(req, res);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'Hello! Welcome to the app.'
+    });
+  });
+
+  it('trims whitespace from name param', () => {
+    const req = { query: { name: '  Lawrence  ' } } as unknown as Request;
+    const res = mockRes();
+    greetHandler(req, res);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'Hello, Lawrence! Welcome to the app.'
+    });
+  });
+});`;
+
+interface CodeWindowProps {
+  filename: string;
+  code: string;
+}
+
+const CodeWindow: React.FC<CodeWindowProps> = ({ filename, code }) => (
+  <div className="rounded-xl overflow-hidden border border-gray-700 shadow-lg">
+    <div className="bg-gray-800 px-4 py-2.5 flex items-center gap-2">
+      <span className="w-3 h-3 rounded-full bg-red-400" />
+      <span className="w-3 h-3 rounded-full bg-yellow-400" />
+      <span className="w-3 h-3 rounded-full bg-green-400" />
+      <span className="ml-3 text-gray-300 text-xs font-mono tracking-wide">{filename}</span>
+    </div>
+    <pre className="bg-gray-900 p-5 text-sm text-gray-100 overflow-x-auto font-mono leading-relaxed m-0">
+      <code>{code}</code>
+    </pre>
+  </div>
+);
+
+interface TerminalProps {
+  command: string;
+  label?: string;
+}
+
+const Terminal: React.FC<TerminalProps> = ({ command, label = 'Run the tests' }) => (
+  <div className="rounded-xl overflow-hidden border border-gray-700 shadow-lg">
+    <div className="bg-gray-800 px-4 py-2.5 flex items-center gap-2">
+      <span className="text-gray-400 text-xs font-mono">{label}</span>
+    </div>
+    <div className="bg-black px-5 py-4 font-mono text-sm flex items-center gap-2">
+      <span className="text-green-400 select-none">$</span>
+      <span className="text-white">{command}</span>
+    </div>
+  </div>
+);
+
+interface FileBadgeProps {
+  name: string;
+}
+
+const FileBadge: React.FC<FileBadgeProps> = ({ name }) => (
+  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-100 text-indigo-700 text-xs font-mono rounded-md border border-indigo-200">
+    {name}
+  </span>
+);
+
+interface DemoProps {
+  stage: 1 | 2 | 3;
+}
+
+const Demo: React.FC<DemoProps> = ({ stage }) => {
+  const [name, setName] = useState('');
+  const [result, setResult] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const run = async () => {
     setLoading(true);
+    setResult('');
     setError('');
-    setGreeting('');
     try {
-      const res = await fetch('/api/greet');
+      const url = name.trim() ? `/api/greet?name=${encodeURIComponent(name)}` : '/api/greet';
+      const res = await fetch(url);
       if (!res.ok) throw new Error('Request failed');
       const data = await res.json();
-      setGreeting(data.message);
+      setResult(data.message);
     } catch {
-      setError('Failed to reach server.');
+      setError('Could not reach server. Make sure npm run dev is running.');
     } finally {
       setLoading(false);
     }
   };
 
+  const label =
+    stage === 1 ? 'Call formatGreeting()' :
+    stage === 2 ? 'Send GET /api/greet' :
+    'Hit Real HTTP Endpoint';
+  const hint =
+    stage === 1
+      ? 'Calls the pure function via the API. Try empty, whitespace, or a real name.'
+      : stage === 2
+      ? 'Sends an HTTP request through the full route handler stack.'
+      : 'Same real HTTP call supertest makes in CI — real status code, real JSON body, real headers.';
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 gap-6">
-      <h1 className="text-4xl font-bold text-gray-800">React + Express</h1>
-      <button
-        onClick={handleGreet}
-        disabled={loading}
-        className="px-8 py-3 text-base font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:bg-indigo-300 disabled:cursor-not-allowed transition-colors"
-      >
-        {loading ? 'Loading...' : 'Greet Me'}
-      </button>
-      {greeting && (
-        <p className="text-xl font-semibold text-green-600">{greeting}</p>
+    <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-5 space-y-3">
+      <p className="text-sm font-semibold text-indigo-800">Try It Live</p>
+      <p className="text-xs text-indigo-600">{hint}</p>
+      <div className="flex gap-3">
+        <input
+          type="text"
+          placeholder="Enter a name (or leave empty)"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && run()}
+          className="flex-1 px-4 py-2 text-sm border border-indigo-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        />
+        <button
+          onClick={run}
+          disabled={loading}
+          className="px-5 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:bg-indigo-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+        >
+          {loading ? 'Loading...' : label}
+        </button>
+      </div>
+      {result && (
+        <div className="flex items-start gap-2">
+          <span className="text-green-500 text-sm font-mono mt-0.5">→</span>
+          <p className="text-sm font-semibold text-green-700 font-mono">{result}</p>
+        </div>
       )}
       {error && (
-        <p className="text-base text-red-600">{error}</p>
+        <p className="text-sm text-red-600">{error}</p>
       )}
+    </div>
+  );
+};
+
+const App: React.FC = () => {
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+          <div>
+            <h1 className="text-lg font-bold text-gray-900">Testing Playground</h1>
+            <p className="text-xs text-gray-500">React + Express + TypeScript</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-green-400" />
+            <span className="text-xs text-gray-500">Stage 1 + 2 + 3 complete</span>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-6 py-12 space-y-16">
+
+        {/* ───────────────── STAGE 1 ───────────────── */}
+        <section className="space-y-6">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center justify-center w-10 h-10 rounded-full bg-indigo-600 text-white text-sm font-bold shrink-0">1</span>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Pure Function Testing</h2>
+              <p className="text-sm text-gray-500 mt-0.5">No mocks. No HTTP. Just input → output.</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">The Concept</h3>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              A <strong>pure function</strong> takes inputs, returns an output, and does nothing else —
+              no database calls, no HTTP requests, no side effects. Given the same input, it always
+              returns the same output. This makes it the easiest thing to test: call it, check the return value.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              In <FileBadge name="server/src/utils.ts" /> we have <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">formatGreeting</code> — a pure function that builds a greeting string.
+              It lives in <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">utils.ts</code> (not inside the route handler) specifically so it can be tested
+              independently of Express.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Source — <FileBadge name="server/src/utils.ts" />
+            </p>
+            <CodeWindow filename="server/src/utils.ts" code={UTILS_CODE} />
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Tests — <FileBadge name="server/src/__tests__/utils.test.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>Each test follows the <strong>AAA pattern</strong>:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li><strong>Arrange</strong> — set up the inputs</li>
+                <li><strong>Act</strong> — call the function</li>
+                <li><strong>Assert</strong> — check the return value with <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">expect(...).toBe(...)</code></li>
+              </ul>
+              <p className="text-xs text-gray-500 mt-2">5 tests cover: no name, valid name, whitespace trim, empty string, whitespace-only string.</p>
+            </div>
+            <CodeWindow filename="server/src/__tests__/utils.test.ts" code={UTILS_TEST_CODE} />
+          </div>
+
+          <Demo stage={1} />
+
+          <Terminal command="npm test --prefix server -- utils.test.ts" label="Run Stage 1 tests" />
+        </section>
+
+        <div className="border-t border-gray-200" />
+
+        {/* ───────────────── STAGE 2 ───────────────── */}
+        <section className="space-y-6">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center justify-center w-10 h-10 rounded-full bg-violet-600 text-white text-sm font-bold shrink-0">2</span>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Route Handler Testing</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Mock req and res. Assert on what the handler sends back.</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">The Concept</h3>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Route handlers can't return values — they call <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">res.json()</code> or <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">res.send()</code>. They also
+              need a <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">req</code> object with query params, body, headers — which normally come from HTTP.
+              In tests, you build <strong>fake versions</strong> with just the fields your handler uses.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">jest.fn()</code> creates a <strong>spy</strong> — a fake function that records every call.
+              After running the handler, you assert on <em>what arguments</em> it was called with.
+              That's how you verify what the handler sent to the client without a real HTTP connection.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              The handler lives in <FileBadge name="server/src/routes/greet.ts" /> (not in <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.ts</code>).
+              Why? <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.ts</code> calls <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">app.listen()</code> on import — if a test imported it, the server would boot. Extracting the handler to its own file means tests can import it with zero side effects.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Source — <FileBadge name="server/src/routes/greet.ts" />
+            </p>
+            <CodeWindow filename="server/src/routes/greet.ts" code={GREET_HANDLER_CODE} />
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Tests — <FileBadge name="server/src/__tests__/greet.test.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>Key differences from Stage 1:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li>No return value to check — assert on <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">res.json</code> call instead</li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">mockRes()</code> builds a fake response object with a spy on <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">json</code></li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">as unknown as Request</code> — cast trick to pass partial objects as full Express types</li>
+                <li>4 tests: no param, valid name, empty string, whitespace trim</li>
+              </ul>
+            </div>
+            <CodeWindow filename="server/src/__tests__/greet.test.ts" code={GREET_TEST_CODE} />
+          </div>
+
+          <Demo stage={2} />
+
+          <Terminal command="npm test --prefix server -- greet.test.ts" label="Run Stage 2 tests" />
+        </section>
+
+        <div className="border-t border-gray-200" />
+
+        {/* ───────────────── STAGE 3 ───────────────── */}
+        <section className="space-y-6">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center justify-center w-10 h-10 rounded-full bg-emerald-600 text-white text-sm font-bold shrink-0">3</span>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Integration Testing</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Real HTTP. Real Express. No mocks.</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">The Concept</h3>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Stage 1 tested the brain (<code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">formatGreeting</code>). Stage 2 tested the wiring (handler + mocks).
+              Stage 3 closes the loop — <strong>supertest</strong> boots the real Express app, sends real HTTP requests, and
+              asserts on real status codes, real JSON bodies, and real response headers. No fakes anywhere.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              This required splitting <FileBadge name="server/src/index.ts" /> into two files.
+              Previously, <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.ts</code> called <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">app.listen()</code> on import — if a test imported it, the server
+              would boot and bind a real port. Instead: <FileBadge name="server/src/app.ts" /> owns the Express config and exports the app, <FileBadge name="server/src/index.ts" /> just calls listen. Tests import <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">app.ts</code> directly — supertest manages its own ephemeral connection per test.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Integration tests catch what unit tests miss: misconfigured middleware, wrong route paths,
+              missing CORS headers, broken JSON serialization. If a bug only appears over real HTTP — this is the layer that finds it.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              The Split — <FileBadge name="server/src/app.ts" /> and <FileBadge name="server/src/index.ts" />
+            </p>
+            <div className="grid grid-cols-1 gap-3">
+              <CodeWindow filename="server/src/app.ts" code={INTEGRATION_APP_CODE} />
+              <CodeWindow filename="server/src/index.ts" code={INTEGRATION_INDEX_CODE} />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Tests — <FileBadge name="server/src/__tests__/integration.test.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>Key differences from Stage 2:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li>Import <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">app</code> not the handler — supertest wraps it and manages the HTTP lifecycle</li>
+                <li>Assert on <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">res.status</code> — Stage 2 couldn't check status codes at all</li>
+                <li>Assert on <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">res.body</code> — parsed JSON from a real response, not a spy call</li>
+                <li>Assert on <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">res.headers</code> — catch missing Content-Type, CORS, etc.</li>
+                <li>5 tests, <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">async/await</code> throughout — real network I/O, even if loopback</li>
+              </ul>
+            </div>
+            <CodeWindow filename="server/src/__tests__/integration.test.ts" code={INTEGRATION_TEST_CODE} />
+          </div>
+
+          <Demo stage={3} />
+
+          <Terminal command="npm test --prefix server -- integration.test.ts" label="Run Stage 3 tests" />
+          <Terminal command="npm test --prefix server" label="Run all 14 tests (Stage 1 + 2 + 3)" />
+        </section>
+
+        <footer className="pb-8 text-center text-xs text-gray-400">
+          React + Express + TypeScript · Jest + ts-jest
+        </footer>
+      </main>
     </div>
   );
 };

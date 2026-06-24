@@ -84,18 +84,20 @@ When user says `End Today`, Claude:
 2026-06-24
 
 ### What We Built
-- Initialized React (CRA) + Express monorepo in `/Users/lawrencealangomes/Documents/Testing`
-- Full TypeScript setup on both client and server
-- Tailwind CSS v3 wired into CRA (PostCSS config, directives in index.css, utility classes in App.tsx)
-- Working `GET /api/greet` endpoint returning `{ message }`, called from a button in the UI
-- Root `npm run dev` launches both sides via `concurrently`
-- CLAUDE.md generated with full project documentation
+- Created `server/src/app.ts` — Express app config + routes exported without `listen()`, safe to import in tests
+- Updated `server/src/index.ts` — now only imports `app` and calls `app.listen()`, no config logic
+- Installed `supertest` + `@types/supertest` in server
+- Created `server/src/__tests__/integration.test.ts` — 5 tests, real HTTP via supertest, asserts on `res.status`, `res.body`, `res.headers`
+- Updated `client/src/App.tsx` — added full Stage 3 section (concept block, app.ts + index.ts split code windows, integration test code window, teaching callout, live demo, two terminal commands), updated header badge to "Stage 1 + 2 + 3 complete"
+- Updated `CLAUDE.md` — project structure, tech stack, testing commands, architecture notes
+- 14 tests total passing: 5 (Stage 1) + 4 (Stage 2) + 5 (Stage 3)
+- Taught: why app.ts/index.ts split is necessary, what supertest actually does, what integration tests catch that unit tests miss (wrong routes, middleware, headers)
 
 ### Open Threads
-- Port 5000 blocked by macOS AirPlay Receiver — server moved to 5001, proxy updated — requires full restart to take effect after proxy change
+- Stage 4 discussed: E2E with Playwright (user confirmed interest) — full browser automation, closes pyramid
+- CRA deprecation warnings still present — Vite migration deferred
+- No client-side component tests — skipped in favour of E2E as Stage 4
 - No auth, no database, no routing — bare bones intentionally
-- CRA deprecation warnings (onAfterSetupMiddleware) are cosmetic — CRA is unmaintained upstream; worth discussing migration to Vite in a future session
-- No git commits yet — repo initialized but nothing committed
 
 ### Next Session Recommendation
-**Migrate from CRA to Vite.** CRA is unmaintained, slow, and throws deprecation warnings. Vite is the modern standard — faster dev server, faster builds, better DX. It's a one-session job on a project this small and pays off every session after. Or if you want to ship features first, add a second API route and build out a basic page with React Router.
+**Stage 4: E2E tests with Playwright.** Install Playwright, write tests that boot both dev servers, open a real browser, type a name into the Demo input, click the button, and assert the response appears on screen. Completes the testing pyramid: unit → handler → integration → E2E. Playwright also opens the door to visual regression and multi-page flows later.

@@ -81,23 +81,25 @@ When user says `End Today`, Claude:
 > This section is overwritten at the end of every session by Claude. It is the single source of continuity between sessions.
 
 ### Date
-2026-06-24
+2026-06-25
 
 ### What We Built
-- Created `server/src/app.ts` — Express app config + routes exported without `listen()`, safe to import in tests
-- Updated `server/src/index.ts` — now only imports `app` and calls `app.listen()`, no config logic
-- Installed `supertest` + `@types/supertest` in server
-- Created `server/src/__tests__/integration.test.ts` — 5 tests, real HTTP via supertest, asserts on `res.status`, `res.body`, `res.headers`
-- Updated `client/src/App.tsx` — added full Stage 3 section (concept block, app.ts + index.ts split code windows, integration test code window, teaching callout, live demo, two terminal commands), updated header badge to "Stage 1 + 2 + 3 complete"
-- Updated `CLAUDE.md` — project structure, tech stack, testing commands, architecture notes
-- 14 tests total passing: 5 (Stage 1) + 4 (Stage 2) + 5 (Stage 3)
-- Taught: why app.ts/index.ts split is necessary, what supertest actually does, what integration tests catch that unit tests miss (wrong routes, middleware, headers)
+- Installed `@playwright/test` at root + Chromium browser (`npx playwright install chromium`)
+- Created `playwright.config.ts` at root — `webServer` array auto-starts server (:5001) + client (:3000), `reuseExistingServer: true` locally
+- Created `e2e/tests/app.spec.ts` — 5 tests: header text, badge, default greeting, named greeting, Enter key submit
+- Added `data-testid="demo-stage-{stage}"` and `data-testid="demo-result"` to Demo component in `App.tsx` for stable selectors
+- Added Stage 4 section to `App.tsx` — concept block, config code window, test code window, two terminal commands, testing pyramid callout
+- Updated header badge to "Stage 1 + 2 + 3 + 4 complete"
+- Added `e2e`, `e2e:headed`, `e2e:ui` scripts to root `package.json`
+- Updated `CLAUDE.md` — stack, structure, commands, architecture, gotchas
+- Fixed strict mode violation: `getByText('Stage 1 + 2 + 3 + 4 complete')` matched 2 elements (badge + code block) — scoped to `page.locator('header').getByText(...)`
+- 19 tests total passing: 14 server (Jest) + 5 E2E (Playwright)
 
 ### Open Threads
-- Stage 4 discussed: E2E with Playwright (user confirmed interest) — full browser automation, closes pyramid
 - CRA deprecation warnings still present — Vite migration deferred
-- No client-side component tests — skipped in favour of E2E as Stage 4
+- No client-side component tests — intentionally skipped, E2E covers user-visible behavior
 - No auth, no database, no routing — bare bones intentionally
+- Only Chromium installed — Firefox/WebKit can be added with `npx playwright install` if needed
 
 ### Next Session Recommendation
-**Stage 4: E2E tests with Playwright.** Install Playwright, write tests that boot both dev servers, open a real browser, type a name into the Demo input, click the button, and assert the response appears on screen. Completes the testing pyramid: unit → handler → integration → E2E. Playwright also opens the door to visual regression and multi-page flows later.
+**Vite migration.** CRA is deprecated and slow. Migrating to Vite (react-plugin) cuts cold start from ~15s to ~1s. The migration is mechanical: swap CRA deps, update index.html, change env var prefix from REACT_APP_ to VITE_. Since there are no REACT_APP_ vars in use and no eject, this project is a clean candidate. Playwright baseURL stays the same — just update `npm run client` to `vite` and update the webServer URL if the port changes.

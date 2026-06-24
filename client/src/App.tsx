@@ -150,6 +150,74 @@ describe('greetHandler', () => {
   });
 });`;
 
+const E2E_CONFIG_CODE = `import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './e2e/tests',
+  timeout: 30000,
+  expect: { timeout: 10000 },
+  use: {
+    baseURL: 'http://localhost:3000',
+    trace: 'on-first-retry',
+  },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+  ],
+  webServer: [
+    {
+      command: 'npm run server',
+      url: 'http://localhost:5001/api/greet',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120000,
+    },
+    {
+      command: 'npm run client',
+      url: 'http://localhost:3000',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120000,
+    },
+  ],
+});`;
+
+const E2E_TEST_CODE = `import { test, expect } from '@playwright/test';
+
+test.describe('Testing Playground', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+  });
+
+  test('page loads with correct header', async ({ page }) => {
+    await expect(page.locator('h1')).toHaveText('Testing Playground');
+  });
+
+  test('header badge shows stage 4 complete', async ({ page }) => {
+    await expect(page.locator('header').getByText('Stage 1 + 2 + 3 + 4 complete')).toBeVisible();
+  });
+
+  test('default greeting when no name entered', async ({ page }) => {
+    const demo = page.getByTestId('demo-stage-3');
+    await demo.getByRole('button').click();
+    await expect(demo.getByTestId('demo-result'))
+      .toHaveText('Hello! Welcome to the app.');
+  });
+
+  test('named greeting when name is entered', async ({ page }) => {
+    const demo = page.getByTestId('demo-stage-3');
+    await demo.getByPlaceholder('Enter a name (or leave empty)').fill('Lawrence');
+    await demo.getByRole('button').click();
+    await expect(demo.getByTestId('demo-result'))
+      .toHaveText('Hello, Lawrence! Welcome to the app.');
+  });
+
+  test('enter key submits the form', async ({ page }) => {
+    const demo = page.getByTestId('demo-stage-3');
+    await demo.getByPlaceholder('Enter a name (or leave empty)').fill('Lawrence');
+    await demo.getByPlaceholder('Enter a name (or leave empty)').press('Enter');
+    await expect(demo.getByTestId('demo-result'))
+      .toHaveText('Hello, Lawrence! Welcome to the app.');
+  });
+});`;
+
 interface CodeWindowProps {
   filename: string;
   code: string;
@@ -235,7 +303,7 @@ const Demo: React.FC<DemoProps> = ({ stage }) => {
       : 'Same real HTTP call supertest makes in CI — real status code, real JSON body, real headers.';
 
   return (
-    <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-5 space-y-3">
+    <div data-testid={`demo-stage-${stage}`} className="bg-indigo-50 border border-indigo-200 rounded-xl p-5 space-y-3">
       <p className="text-sm font-semibold text-indigo-800">Try It Live</p>
       <p className="text-xs text-indigo-600">{hint}</p>
       <div className="flex gap-3">
@@ -258,7 +326,7 @@ const Demo: React.FC<DemoProps> = ({ stage }) => {
       {result && (
         <div className="flex items-start gap-2">
           <span className="text-green-500 text-sm font-mono mt-0.5">→</span>
-          <p className="text-sm font-semibold text-green-700 font-mono">{result}</p>
+          <p data-testid="demo-result" className="text-sm font-semibold text-green-700 font-mono">{result}</p>
         </div>
       )}
       {error && (
@@ -280,7 +348,7 @@ const App: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-400" />
-            <span className="text-xs text-gray-500">Stage 1 + 2 + 3 complete</span>
+            <span className="text-xs text-gray-500">Stage 1 + 2 + 3 + 4 complete</span>
           </div>
         </div>
       </header>
@@ -458,6 +526,72 @@ const App: React.FC = () => {
 
           <Terminal command="npm test --prefix server -- integration.test.ts" label="Run Stage 3 tests" />
           <Terminal command="npm test --prefix server" label="Run all 14 tests (Stage 1 + 2 + 3)" />
+        </section>
+
+        <div className="border-t border-gray-200" />
+
+        {/* ───────────────── STAGE 4 ───────────────── */}
+        <section className="space-y-6">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center justify-center w-10 h-10 rounded-full bg-rose-600 text-white text-sm font-bold shrink-0">4</span>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">End-to-End Testing</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Real browser. Full stack. Playwright controls everything.</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">The Concept</h3>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Stages 1–3 tested code in isolation. Stage 4 tests the <strong>entire system at once</strong> — Playwright launches a real Chromium browser, navigates to the running app, interacts with the UI exactly like a user would, and asserts on what appears on screen.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              This catches bugs that lower-level tests can't: broken fetch calls, React state that doesn't update, buttons that don't submit, UI that renders but with wrong text. If the whole stack is wired together incorrectly, E2E finds it.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              <strong>Where it lives:</strong> <FileBadge name="playwright.config.ts" /> at the root configures browsers and auto-starts both servers. <FileBadge name="e2e/tests/app.spec.ts" /> contains the tests. <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">data-testid</code> attributes on the Demo components give Playwright stable selectors that don't break when CSS or text changes.
+            </p>
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800 space-y-1">
+              <p className="font-semibold">Testing pyramid complete</p>
+              <p className="text-xs">Unit (Stage 1) → Handler mock (Stage 2) → Integration HTTP (Stage 3) → Browser E2E (Stage 4). Each layer catches different failures. E2E is the slowest and most expensive — run it last, trust the lower layers for speed.</p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Config — <FileBadge name="playwright.config.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>Key config decisions:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">webServer</code> array — starts Express on :5001 and CRA on :3000 before tests run</li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">reuseExistingServer</code> — skips startup if servers already running (fast local dev loop)</li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">baseURL</code> — all <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">page.goto('/')</code> calls are relative to this</li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">trace: 'on-first-retry'</code> — records a full trace on failure for debugging</li>
+              </ul>
+            </div>
+            <CodeWindow filename="playwright.config.ts" code={E2E_CONFIG_CODE} />
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              Tests — <FileBadge name="e2e/tests/app.spec.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>5 tests cover:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li>Page loads — <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">h1</code> has correct text</li>
+                <li>Badge — stage 4 complete text visible</li>
+                <li>Default greeting — click with no name → correct message on screen</li>
+                <li>Named greeting — fill input + click → personalised message</li>
+                <li>Enter key — fill input + press Enter → same result as clicking</li>
+              </ul>
+            </div>
+            <CodeWindow filename="e2e/tests/app.spec.ts" code={E2E_TEST_CODE} />
+          </div>
+
+          <Terminal command="npm run e2e" label="Run E2E tests (headless)" />
+          <Terminal command="npm run e2e:headed" label="Run E2E tests (watch in browser)" />
         </section>
 
         <footer className="pb-8 text-center text-xs text-gray-400">

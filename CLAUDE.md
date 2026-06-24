@@ -15,12 +15,17 @@ Full-stack monorepo boilerplate with a React frontend and Express backend, both 
 | Server executor | ts-node | ^10 |
 | Test runner | Jest + ts-jest | ^30 / ^29 |
 | Integration testing | supertest | ^7 |
+| E2E testing | Playwright | ^1 |
 
 ## Project Structure
 ```
 Testing/                        ← monorepo root
-├── package.json                ← root scripts (dev, client, server)
+├── package.json                ← root scripts (dev, client, server, e2e)
+├── playwright.config.ts        ← Playwright config: browsers, baseURL, webServer auto-start
 ├── .gitignore
+├── e2e/                        ← Playwright E2E tests
+│   └── tests/
+│       └── app.spec.ts         ← Stage 4: 5 browser tests (real Chromium)
 ├── client/                     ← React CRA app
 │   ├── src/
 │   │   ├── App.tsx             ← main component
@@ -84,6 +89,11 @@ npm test --prefix server -- integration.test.ts   # Stage 3 only (5 tests)
 
 # Run client tests
 npm test --prefix client             # CRA Jest + React Testing Library
+
+# Run E2E tests (requires both servers running, or Playwright auto-starts them)
+npm run e2e                          # headless Chromium, all 5 E2E tests
+npm run e2e:headed                   # same but visible browser window
+npm run e2e:ui                       # Playwright UI mode (interactive)
 ```
 
 ## Architecture & Key Concepts
@@ -93,6 +103,8 @@ npm test --prefix client             # CRA Jest + React Testing Library
 - **Single active endpoint**: `GET /api/greet?name=<optional>` → `{ message: string }`
 - **Pure utilities in utils.ts**: business logic extracted from route handlers so it can be unit tested independently.
 - **Routes in routes/**: handlers exported from `routes/*.ts`, never inline in `index.ts` — keeps handlers testable without booting the server.
+- **E2E with Playwright**: `playwright.config.ts` at root. `webServer` array auto-starts server (:5001) and client (:3000) before tests run. `reuseExistingServer: true` locally so running `npm run e2e` while `npm run dev` is active skips server startup. `data-testid` attributes on Demo components give stable selectors.
+- **Testing pyramid**: Stage 1 (unit) → Stage 2 (handler mock) → Stage 3 (integration HTTP) → Stage 4 (E2E browser). 14 server tests + 5 E2E tests = 19 total.
 
 ## Code Conventions
 - All files TypeScript — no `.js` in `src/`
@@ -116,6 +128,7 @@ File: `server/.env` — git-ignored.
 - Stage 1 (`utils.test.ts`): pure function tests — no mocks, assert on return value
 - Stage 2 (`greet.test.ts`): route handler tests — mock `req`/`res`, assert on `res.json` spy
 - Stage 3 (`integration.test.ts`): supertest integration tests — real HTTP, real Express, assert on `res.status`/`res.body`/`res.headers`
+- Stage 4 (`e2e/tests/app.spec.ts`): Playwright E2E — real Chromium, real UI interaction, assert on DOM state
 - Isolate a test file: pass filename as positional arg → `npm test --prefix server -- <filename>`
 
 ## Git & Remote
@@ -136,3 +149,5 @@ File: `server/.env` — git-ignored.
 - Route handlers live in `routes/`, not inline in `index.ts` — `index.ts` calls `app.listen()` on import, which would boot the server if imported by a test
 - `app.ts` owns Express config and exports the app with no side effects — supertest and any future test imports `app.ts`, never `index.ts`
 - `jest.fn()` positional filename arg isolates tests — `--testPathPattern` was renamed to `--testPathPatterns` in Jest 30; use positional arg instead
+- Playwright `getByText()` can match code blocks displayed in the UI — scope with `.locator('header')` or similar to avoid strict mode violations when text appears in both DOM and displayed code snippets
+- Playwright browsers installed via `npx playwright install chromium` — only Chromium installed to keep footprint small

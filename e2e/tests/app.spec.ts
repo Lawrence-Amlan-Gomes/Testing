@@ -9,8 +9,8 @@ test.describe('Testing Playground', () => {
     await expect(page.locator('h1')).toHaveText('Testing Playground');
   });
 
-  test('header badge shows stage 4 complete', async ({ page }) => {
-    await expect(page.locator('header').getByText('Stage 1 + 2 + 3 + 4 complete')).toBeVisible();
+  test('header badge shows stage 5 complete', async ({ page }) => {
+    await expect(page.locator('header').getByText('Stage 1 + 2 + 3 + 4 + 5 complete')).toBeVisible();
   });
 
   test('default greeting when no name entered', async ({ page }) => {

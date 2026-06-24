@@ -6,14 +6,15 @@ Full-stack monorepo boilerplate with a React frontend and Express backend, both 
 ## Tech Stack
 | Layer | Tool | Version |
 |-------|------|---------|
-| Frontend | React (CRA) | ^19 |
+| Frontend | React + Vite | ^19 / ^8 |
 | Backend | Express | ^5 |
 | Language | TypeScript | ^6 |
 | Styling | Tailwind CSS | ^3 |
 | Runtime | Node.js | system |
 | Dev runner | concurrently + nodemon | root |
 | Server executor | ts-node | ^10 |
-| Test runner | Jest + ts-jest | ^30 / ^29 |
+| Test runner (server) | Jest + ts-jest | ^30 / ^29 |
+| Test runner (client) | Vitest | ^4 |
 | Integration testing | supertest | ^7 |
 | E2E testing | Playwright | ^1 |
 
@@ -26,7 +27,9 @@ Testing/                        ← monorepo root
 ├── e2e/                        ← Playwright E2E tests
 │   └── tests/
 │       └── app.spec.ts         ← Stage 4: 5 browser tests (real Chromium)
-├── client/                     ← React CRA app
+├── client/                     ← React + Vite app
+│   ├── index.html              ← Vite entry HTML (at client root, NOT in public/)
+│   ├── vite.config.ts          ← Vite config: react plugin, port 3000, proxy /api → :5001
 │   ├── src/
 │   │   ├── App.tsx             ← main component
 │   │   ├── App.css             ← empty (Tailwind handles styles)
@@ -34,10 +37,11 @@ Testing/                        ← monorepo root
 │   │   ├── index.css           ← Tailwind directives (@tailwind base/components/utilities)
 │   │   ├── declarations.d.ts   ← module declarations (SVG, CSS)
 │   │   └── reportWebVitals.ts
+│   ├── public/                 ← static assets (favicon, manifest, logos) — NOT index.html
 │   ├── tailwind.config.js      ← content: src/**/*.{ts,tsx}
 │   ├── postcss.config.js
-│   ├── tsconfig.json           ← moduleResolution: bundler
-│   └── package.json            ← proxy: http://localhost:5001
+│   ├── tsconfig.json           ← moduleResolution: bundler, types: ["vite/client"]
+│   └── package.json            ← scripts: vite / vite build / vitest run
 └── server/
     ├── src/
     │   ├── index.ts            ← entry point: imports app, calls app.listen() only
@@ -69,8 +73,11 @@ npm install --prefix server
 npm run dev
 
 # Run individually
-npm run client    # React on :3000
+npm run client    # React on :3000 (Vite)
 npm run server    # Express on :5001 (nodemon, hot reload)
+
+# Build client for production
+npm run build --prefix client        # outputs to client/dist/
 
 # Build server for production
 npm run build --prefix server        # outputs to server/dist/
@@ -88,7 +95,7 @@ npm test --prefix server -- greet.test.ts         # Stage 2 only (4 tests)
 npm test --prefix server -- integration.test.ts   # Stage 3 only (5 tests)
 
 # Run client tests
-npm test --prefix client             # CRA Jest + React Testing Library
+npm test --prefix client             # Vitest
 
 # Run E2E tests (requires both servers running, or Playwright auto-starts them)
 npm run e2e                          # headless Chromium, all 5 E2E tests
@@ -97,7 +104,7 @@ npm run e2e:ui                       # Playwright UI mode (interactive)
 ```
 
 ## Architecture & Key Concepts
-- **Proxy**: CRA dev server proxies all `/api/*` requests to `http://localhost:5001`. Defined in `client/package.json` → `"proxy"`.
+- **Proxy**: Vite dev server proxies all `/api/*` requests to `http://localhost:5001`. Defined in `client/vite.config.ts` → `server.proxy`.
 - **Server hot reload**: nodemon watches `server/src/**/*.ts` and re-executes via ts-node on change.
 - **No separate API client**: frontend uses native `fetch('/api/...')` — proxy handles forwarding.
 - **Single active endpoint**: `GET /api/greet?name=<optional>` → `{ message: string }`
@@ -121,9 +128,11 @@ npm run e2e:ui                       # Playwright UI mode (interactive)
 
 File: `server/.env` — git-ignored.
 
+Client env vars use `VITE_` prefix (not `REACT_APP_`). Access via `import.meta.env.VITE_FOO`.
+
 ## Testing
 - Server: `npm test --prefix server` — Jest + ts-jest, tests in `server/src/__tests__/`
-- Client: `npm test --prefix client` — CRA Jest + React Testing Library
+- Client: `npm test --prefix client` — Vitest
 - Test pattern: `**/__tests__/**/*.test.ts`
 - Stage 1 (`utils.test.ts`): pure function tests — no mocks, assert on return value
 - Stage 2 (`greet.test.ts`): route handler tests — mock `req`/`res`, assert on `res.json` spy
@@ -139,15 +148,16 @@ File: `server/.env` — git-ignored.
 - Always read CLAUDE.md before starting any task
 - Always update CLAUDE.md after any task that changes the project structure, stack, commands, conventions, or environment variables
 - **Port 5000 is taken by macOS AirPlay Receiver (ControlCenter)** — server runs on 5001, proxy points to 5001
-- Proxy change in `client/package.json` requires full `npm run dev` restart to take effect
+- **Vite `index.html` lives at `client/index.html`** (project root), NOT in `client/public/` — this is Vite's convention, opposite of CRA
+- **Proxy config is in `vite.config.ts`**, not `client/package.json` — no `"proxy"` field in package.json
 - `client/tsconfig.json` uses `moduleResolution: bundler` — do not revert to `node` (deprecated in TS 6, removed in TS 7)
+- `client/tsconfig.json` has `"types": ["vite/client"]` for `import.meta.env` support
 - `server/tsconfig.json` must keep `"types": ["node", "jest"]` — "jest" required for Jest globals (describe, it, expect) to typecheck
-- `ajv@^8` is pinned in client devDependencies to fix CRA webpack compatibility
 - `declarations.d.ts` in client src handles SVG and CSS module imports for TypeScript
-- CRA generates its own `.git` folder inside `client/` — this was removed to avoid nested git repos. Do not re-initialize git inside `client/`
 - Pure logic lives in `utils.ts`, not inline in route handlers — keeps routes testable
 - Route handlers live in `routes/`, not inline in `index.ts` — `index.ts` calls `app.listen()` on import, which would boot the server if imported by a test
 - `app.ts` owns Express config and exports the app with no side effects — supertest and any future test imports `app.ts`, never `index.ts`
 - `jest.fn()` positional filename arg isolates tests — `--testPathPattern` was renamed to `--testPathPatterns` in Jest 30; use positional arg instead
 - Playwright `getByText()` can match code blocks displayed in the UI — scope with `.locator('header')` or similar to avoid strict mode violations when text appears in both DOM and displayed code snippets
 - Playwright browsers installed via `npx playwright install chromium` — only Chromium installed to keep footprint small
+- Client env vars: Vite uses `VITE_` prefix + `import.meta.env` — not `REACT_APP_` + `process.env`

@@ -84,22 +84,25 @@ When user says `End Today`, Claude:
 2026-06-25
 
 ### What We Built
-- Installed `@playwright/test` at root + Chromium browser (`npx playwright install chromium`)
-- Created `playwright.config.ts` at root — `webServer` array auto-starts server (:5001) + client (:3000), `reuseExistingServer: true` locally
-- Created `e2e/tests/app.spec.ts` — 5 tests: header text, badge, default greeting, named greeting, Enter key submit
-- Added `data-testid="demo-stage-{stage}"` and `data-testid="demo-result"` to Demo component in `App.tsx` for stable selectors
-- Added Stage 4 section to `App.tsx` — concept block, config code window, test code window, two terminal commands, testing pyramid callout
-- Updated header badge to "Stage 1 + 2 + 3 + 4 complete"
-- Added `e2e`, `e2e:headed`, `e2e:ui` scripts to root `package.json`
-- Updated `CLAUDE.md` — stack, structure, commands, architecture, gotchas
-- Fixed strict mode violation: `getByText('Stage 1 + 2 + 3 + 4 complete')` matched 2 elements (badge + code block) — scoped to `page.locator('header').getByText(...)`
-- 19 tests total passing: 14 server (Jest) + 5 E2E (Playwright)
+- **Vite migration** — replaced CRA (`react-scripts`) with Vite 8 + `@vitejs/plugin-react`. Cold start: ~15s → ~108ms.
+- Created `client/vite.config.ts` — react plugin, port pinned to 3000, proxy `/api` → :5001
+- Moved `index.html` from `client/public/` to `client/` root (Vite convention). Updated: stripped `%PUBLIC_URL%`, added `<script type="module" src="/src/index.tsx">`.
+- Deleted `client/public/index.html` — leftover CRA file would have conflicted with Vite production build output.
+- Updated `client/package.json` — scripts now `vite` / `vite build` / `vite preview` / `vitest run`. Removed `proxy` field, `eslintConfig`, `browserslist`.
+- Added `vitest` as client test runner (replaces `react-scripts test`). Server stays on Jest.
+- Updated `client/tsconfig.json` — added `"types": ["vite/client"]`, added `vite.config.ts` to `include`.
+- **Stage 5 UI section** — added to `App.tsx`: concept block (CRA vs Vite, native ESM), `vite.config.ts` code window, `index.html` code window, what-changed list, two terminal commands.
+- Updated header badge: "Stage 1 + 2 + 3 + 4 complete" → "Stage 1 + 2 + 3 + 4 + 5 complete"
+- Updated E2E test: badge assertion updated to match new text
+- Updated footer and header subtitle to reflect Vite in the stack
+- Updated `CLAUDE.md` — stack table, structure, commands, architecture, gotchas (all Vite-aware)
+- 19/19 tests passing: 14 server (Jest) + 5 E2E (Playwright)
 
 ### Open Threads
-- CRA deprecation warnings still present — Vite migration deferred
 - No client-side component tests — intentionally skipped, E2E covers user-visible behavior
 - No auth, no database, no routing — bare bones intentionally
-- Only Chromium installed — Firefox/WebKit can be added with `npx playwright install` if needed
+- Only Chromium installed for Playwright — Firefox/WebKit can be added with `npx playwright install` if needed
+- `client/dist/` is untracked (gitignored) — production build works clean
 
 ### Next Session Recommendation
-**Vite migration.** CRA is deprecated and slow. Migrating to Vite (react-plugin) cuts cold start from ~15s to ~1s. The migration is mechanical: swap CRA deps, update index.html, change env var prefix from REACT_APP_ to VITE_. Since there are no REACT_APP_ vars in use and no eject, this project is a clean candidate. Playwright baseURL stays the same — just update `npm run client` to `vite` and update the webServer URL if the port changes.
+**Add routing.** Project has one page and one endpoint — the natural next layer is `react-router-dom`. Adds a second page (e.g. `/about`), shows how client-side routing works, and opens the door to per-route testing in Playwright. Low risk, high educational value. Alternative: add a second API endpoint with a different data shape to show how the server scales.

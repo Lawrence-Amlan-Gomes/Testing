@@ -150,6 +150,34 @@ describe('greetHandler', () => {
   });
 });`;
 
+const VITE_CONFIG_CODE = `import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 3000,
+    proxy: {
+      '/api': 'http://localhost:5001',
+    },
+  },
+});`;
+
+const VITE_INDEX_HTML_CODE = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>React App</title>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/index.tsx"></script>
+  </body>
+</html>`;
+
 const E2E_CONFIG_CODE = `import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -344,11 +372,11 @@ const App: React.FC = () => {
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold text-gray-900">Testing Playground</h1>
-            <p className="text-xs text-gray-500">React + Express + TypeScript</p>
+            <p className="text-xs text-gray-500">React + Vite + Express + TypeScript</p>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-400" />
-            <span className="text-xs text-gray-500">Stage 1 + 2 + 3 + 4 complete</span>
+            <span className="text-xs text-gray-500">Stage 1 + 2 + 3 + 4 + 5 complete</span>
           </div>
         </div>
       </header>
@@ -564,7 +592,7 @@ const App: React.FC = () => {
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
               <p>Key config decisions:</p>
               <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
-                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">webServer</code> array — starts Express on :5001 and CRA on :3000 before tests run</li>
+                <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">webServer</code> array — starts Express on :5001 and Vite on :3000 before tests run</li>
                 <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">reuseExistingServer</code> — skips startup if servers already running (fast local dev loop)</li>
                 <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">baseURL</code> — all <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">page.goto('/')</code> calls are relative to this</li>
                 <li><code className="bg-gray-100 px-1 py-0.5 rounded font-mono">trace: 'on-first-retry'</code> — records a full trace on failure for debugging</li>
@@ -594,8 +622,76 @@ const App: React.FC = () => {
           <Terminal command="npm run e2e:headed" label="Run E2E tests (watch in browser)" />
         </section>
 
+        <div className="border-t border-gray-200" />
+
+        {/* ───────────────── STAGE 5 ───────────────── */}
+        <section className="space-y-6">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center justify-center w-10 h-10 rounded-full bg-amber-500 text-white text-sm font-bold shrink-0">5</span>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Vite Migration</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Replace CRA with Vite. Cold start drops from ~15s to ~100ms.</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Why CRA Is Dead</h3>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              Create React App was deprecated in 2023. It bundles your entire app through <strong>webpack</strong> on every dev startup — even if you only changed one file. On a project with 500 modules, that means webpack has to parse, transform, and bundle all 500 every time you run <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">npm start</code>. That's where the 15-second cold start comes from.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              <strong>Vite</strong> skips bundling entirely in development. It serves your source files as <strong>native ES modules</strong> — the browser requests each module directly over HTTP and Vite transforms only the files that are requested. On a cold start, Vite only has to transform <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.tsx</code> and its immediate imports. Everything else is lazy. That's where 100ms comes from.
+            </p>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              In production, both CRA and Vite bundle (Vite uses <strong>Rollup</strong>). The output is equivalent. The difference is entirely in the dev loop — which is where you spend 100% of your development time.
+            </p>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800 space-y-1">
+              <p className="font-semibold">Native ESM vs webpack bundle</p>
+              <p className="text-xs">CRA: <code className="bg-blue-100 px-1 py-0.5 rounded font-mono">npm start</code> → webpack bundles all modules → one JS file → browser loads it. Vite: <code className="bg-blue-100 px-1 py-0.5 rounded font-mono">npm start</code> → dev server starts → browser requests files → Vite transforms on demand.</p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              What changed — <FileBadge name="client/vite.config.ts" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>Three things previously scattered across CRA are now in one file:</p>
+              <ul className="list-disc list-inside space-y-1 text-xs text-gray-500 ml-2">
+                <li><strong>React plugin</strong> — replaces Babel config hidden inside <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">react-scripts</code></li>
+                <li><strong>Port</strong> — Vite defaults to 5173, we pin it to 3000 so Playwright and the proxy don't break</li>
+                <li><strong>Proxy</strong> — moved from <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">"proxy"</code> in <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">package.json</code> to <code className="bg-gray-100 px-1 py-0.5 rounded font-mono">server.proxy</code> here</li>
+              </ul>
+            </div>
+            <CodeWindow filename="client/vite.config.ts" code={VITE_CONFIG_CODE} />
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-gray-700">
+              What changed — <FileBadge name="client/index.html" />
+            </p>
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2 text-sm text-gray-600">
+              <p>In CRA, <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.html</code> lived in <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">public/</code> and was a template — CRA injected the script tag during the build. In Vite, <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">index.html</code> is the <strong>actual entry point</strong> at the project root. You add the script tag yourself, pointing directly to your TypeScript source. Vite handles the transform.</p>
+            </div>
+            <CodeWindow filename="client/index.html" code={VITE_INDEX_HTML_CODE} />
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-3">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">What Else Changed</h3>
+            <ul className="space-y-2 text-sm text-gray-600">
+              <li className="flex items-start gap-2"><span className="text-amber-500 font-bold mt-0.5">→</span><span>Removed <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">react-scripts</code> and <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">ajv@^8</code> (webpack compat hack). Added <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">vite</code>, <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">@vitejs/plugin-react</code>, <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">vitest</code>.</span></li>
+              <li className="flex items-start gap-2"><span className="text-amber-500 font-bold mt-0.5">→</span><span>Client env vars now use <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">VITE_</code> prefix and <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">import.meta.env.VITE_FOO</code> — not <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">REACT_APP_</code> + <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">process.env</code>. (We have no client env vars yet, so nothing to rename.)</span></li>
+              <li className="flex items-start gap-2"><span className="text-amber-500 font-bold mt-0.5">→</span><span>Client test runner changed from <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">react-scripts test</code> (Jest) to <code className="bg-gray-100 px-1 py-0.5 rounded font-mono text-xs">vitest</code>. Server tests stay on Jest — no reason to change what works.</span></li>
+              <li className="flex items-start gap-2"><span className="text-amber-500 font-bold mt-0.5">→</span><span>All 19 tests still pass. E2E picked up the new Vite server with no config changes — port 3000 stayed the same.</span></li>
+            </ul>
+          </div>
+
+          <Terminal command="npm run dev" label="Start both servers (Vite + Express)" />
+          <Terminal command="npm run build --prefix client" label="Production build (Rollup via Vite)" />
+        </section>
+
         <footer className="pb-8 text-center text-xs text-gray-400">
-          React + Express + TypeScript · Jest + ts-jest
+          React + Vite + Express + TypeScript · Jest + Vitest
         </footer>
       </main>
     </div>
